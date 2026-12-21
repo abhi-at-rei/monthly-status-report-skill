@@ -1,0 +1,7 @@
+*.docx
+*.pptx
+*.xlsx
+*.csv
+*.pdf
+.msr/
+.DS_Store
