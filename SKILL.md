@@ -51,7 +51,7 @@ Add `--month YYYY-MM` if the user named a month; otherwise it takes the month af
 Tell the user in a few lines what you found: month, baseline, which projects have reports and which do not. Then ask, in one message, only about things that change the result:
 
 - a report with no period, no matching project, or that could not be read
-- duplicates (often one report saved under two dates, which means the report for the other date is missing)
+- duplicates (often one report saved under two dates, which means the report for the other date is missing; if that report would fall after the cut-off, it can wait for next month)
 - weeks not covered for a project that did send reports
 - a baseline that is not last month's MSR
 
@@ -67,7 +67,7 @@ Take one section at a time. Read its `brief.md` and only the files listed there,
 
 ### 4. Look over the sections carried forward
 
-They have no weekly report, so the helper kept last month's unfinished work with a `[confirm status]` mark, dropped what was clearly finished, and emptied tables of past events. It decides by wording, so compare each `draft.md` with its `last.md` once:
+They have no weekly report, so the helper kept last month's unfinished work with a `[confirm status]` mark, kept planned dates that are still ahead as they were, dropped what was clearly finished, emptied tables of past events, and asked about open entries in the logs. It decides by wording, so compare each `draft.md` with its `last.md` once:
 
 - put back unfinished work it dropped, and take out finished work it kept
 - a statement that is only true for last month (a count, "in October") needs a placeholder or has to go
@@ -115,7 +115,7 @@ For each change it says whether the new fact was already in a source (you missed
 
 ## How to write a section
 
-Use the same `###` subsections as `last.md`, in the same order and with the same names. If one has nothing, write `- N/A`.
+Use the same `###` subsections as `last.md`, in the same order and with the same names. Write `- N/A` where nothing happened, for example no risks or no discussion items. Where an active project must have something, such as planned work, write a placeholder instead.
 
 | Subsection | What goes in |
 |---|---|
@@ -741,7 +741,34 @@ def match_project(names, secs):
     return None
 
 
-def carry_forward(md, month):
+def log_items(state, s, read_source):
+    """Open rows for one project in the risk, issue and decision logs. A Jira export is a source, not a to-do list."""
+    out, secs = [], [x for x in state["sections"] if x["drafted"]]
+    for e in state["sources"]:
+        for hdr, rows in tables(read_source(e)) if e["use"] == "input" and e["kind"] == "log" else []:
+            proj, st = col(hdr, "project", "application", "system"), col(hdr, "status", "state")
+            if proj is None or st is None or col(hdr, "issue key") is not None:
+                continue
+            num = next((i for i, h in enumerate(hdr) if re.match(r"(risk |issue |decision )?(id|#|no\.?|number)$", h.strip(), re.I)), None)
+            kind = "Risk" if re.search("risk", " ".join(hdr) + e["file"], re.I) else "Entry"
+            for r in rows:
+                r = r + [""] * (len(hdr) - len(r))
+                if r[proj] and not is_closed(r[st]) and match_project([r[proj]], secs) == s["dir"]:
+                    text = ", ".join(x for i, x in enumerate(r) if x and i not in (proj, st, num))
+                    label = "%s #%s: " % (kind, r[num].strip("# ")) if num is not None and r[num] else ""
+                    out.append({"id": "L%02d" % (len(out) + 1), "kind": "log entry", "text": (label + text)[:240], "status": r[st], "due": ""})
+    return out
+
+
+def log_question(logs, draft):
+    """One question for the log entries a draft does not mention."""
+    left = [i for i in logs if not covered(i, draft)]
+    return ["The log has open entries for this project that are not in this section: %s. Which belong in the report, and what is "
+            "their status?" % ("; ".join("%s (%s)" % (i["text"].rstrip(" ."), i["status"]) for i in left[:15])
+                               + ("; and %d more" % (len(left) - 15) if len(left) > 15 else ""))] if left else []
+
+
+def carry_forward(md, month, logs=()):
     """Rule-based draft for a section with no new input: open work stays, flagged for the PM."""
     label, old = "%s %s" % (MONTHS[int(month[5:]) - 1], month[:4]), MONTHS[int(month[5:]) - 2]
     out, passed, late, program = [], [], [], False
@@ -823,6 +850,7 @@ def carry_forward(md, month):
         qs.append("These planned dates have passed. Did each one complete, and if not, what is the new date? " + "; ".join(passed))
     if late:
         qs.append("The trigger date has passed for risk %s. Did it happen, and is the risk still open?" % ", ".join("#" + x for x in late))
+    qs += log_question(logs, "\n".join(out))
     if qs:
         out += ["### " + QUESTIONS, "\n".join("%d. %s" % q for q in enumerate(qs, 1))]
     return "<!-- status: carried forward -->\n\n" + tidy(out) + "\n"
@@ -1007,11 +1035,15 @@ def prep(folders, month=None, cutoff=None, work=None):
         brief += ["", "## Open last month - each must be updated, closed or asked about", ""]
         brief += ["- %s [%s] %s%s%s" % (i["id"], i["kind"], i["text"][:400], " | status: " + i["status"] if i.get("status")
                   else "", " | due: " + i["due"] if i.get("due") else "") for i in items] or ["- none"]
+        logs = log_items(state, s, lambda e: read(work / "sources" / (e["id"] + ".md")))
+        if logs:
+            brief += ["", "## Open in the logs - report each one or ask about it", ""]
+            brief += ["- %s %s | status: %s" % (i["id"], i["text"], i["status"]) for i in logs]
         (d / "brief.md").write_text("\n".join(brief) + "\n", encoding="utf-8")
         old = read(d / "draft.md")
         if not old or (wsr and "status: carried forward" in old) or (not wsr and "status: TODO" in old):
             todo = "<!-- status: TODO -->\n\n" + "\n\n".join("### " + h for h, _ in subheads(last) if h) + "\n"
-            (d / "draft.md").write_text(todo if wsr else carry_forward(last, state["month"]), encoding="utf-8")
+            (d / "draft.md").write_text(todo if wsr else carry_forward(last, state["month"], logs), encoding="utf-8")
         inv.append("| %s %s | %d | %s | %s |" % (s["num"], s["title"], len(items), ", ".join(e["id"] for e in wsr)
                    or "none", "to write" if wsr else "carried forward"))
     for s in state["sections"]:
@@ -1023,7 +1055,7 @@ def prep(folders, month=None, cutoff=None, work=None):
 
 
 # ------------------------------------------------------------------ check
-def check_section(draft, last, source):
+def check_section(draft, last, source, logs=()):
     """[(level, message)] for one section. `source` is every text the draft may rely on."""
     out = []
     if "status: TODO" in draft:
@@ -1032,6 +1064,9 @@ def check_section(draft, last, source):
         if not covered(i, draft):
             out.append(("ERROR", "lost item %s [%s] %s%s - update it, close it, or add a question"
                         % (i["id"], i["kind"], i["text"][:140], " (%s)" % i["status"] if i.get("status") else "")))
+    missed = [i["text"][:90] for i in logs if not covered(i, draft)]
+    if missed:
+        out.append(("WARN", "%d open log entries are not mentioned: %s" % (len(missed), "; ".join(missed[:5]))))
     have = [re.sub(r"\W", "", h).lower() for h, _ in subheads(draft)]
     for h, _ in subheads(last):
         if h and re.sub(r"\W", "", h).lower() not in have:
@@ -1066,7 +1101,7 @@ def check(work):
         source = allowed(state, s, [last, shared, read(d / "notes.md")] + [
             read(work / "sources" / (e["id"] + ".md")) for e in inputs_for(state, s)],
             lambda o: read(work / "sections" / o["dir"] / "draft.md"))
-        res = check_section(draft, last, source)
+        res = check_section(draft, last, source, log_items(state, s, lambda e: read(work / "sources" / (e["id"] + ".md"))))
         holes += len(PLACEHOLDER.findall(draft))
         asks += len(re.findall(r"(?m)^\d+\. ", draft.split("### " + QUESTIONS)[-1])) if QUESTIONS in draft else 0
         errors += sum(r[0] == "ERROR" for r in res)
