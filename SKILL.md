@@ -1347,7 +1347,7 @@ def scan(paths, root, month=None, cutoff=None, template=None):
     """Classify files, choose month and baseline. Returns the state dict; texts keep their Markdown."""
     src, seen, today = [], {}, dt.date.today().isoformat()
     for p in paths:
-        e = {"file": str(p.relative_to(root)) if root in p.parents else str(p), "notes": [], "use": "", "md": ""}
+        e = {"file": (p.relative_to(root) if root in p.parents else p).as_posix(), "notes": [], "use": "", "md": ""}
         src.append(e)
         e["id"] = "S%02d" % len(src)
         if p.suffix.lower() in CANNOT:
@@ -3121,6 +3121,9 @@ def changes(path, work=None):
 
 
 def main(a):
+    for s in (sys.stdout, sys.stderr):      # a Windows console cannot print every character of a report
+        if hasattr(s, "reconfigure"):
+            s.reconfigure(encoding="utf-8", errors="replace")
     try:
         run(a)
     except FileNotFoundError as e:
