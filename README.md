@@ -1,8 +1,13 @@
 # Monthly Status Report skill
 
-One file, [`SKILL.md`](SKILL.md), that teaches an AI agent to build a program's Monthly Status Report (MSR). Give the agent a folder with this month's weekly reports, plus last month's report, a Word template, or both. You get a Word draft with Track Changes on, highlighted placeholders such as `[update planned date]` where facts are missing, and a short list of questions at the end of each project.
+One file, [`SKILL.md`](SKILL.md), that teaches an AI agent to build a program's Monthly Status Report (MSR). Give the agent a folder with this month's weekly reports, plus last month's report, a Word template, or both. You get a Word draft with:
 
-There is also a web app that uses the same method: the `monthly-status-report-app` repository.
+- a cover, key figures, a table that shows where each project stands, a release roadmap and native Word charts, all counted from the report's own text
+- one section for each project, with everything that was open last month updated, closed or asked about
+- highlighted placeholders such as `[update planned date]` where facts are missing, and a short list of questions at the end of each project
+- Track Changes switched on for the reviewers
+
+There is also a web app that uses the same method: the `monthly-status-report-app` repository. The app also makes weekly summaries, quarterly reviews, executive briefs and report types of your own.
 
 ## Use it
 
@@ -33,7 +38,11 @@ You can name several folders, such as one synced SharePoint folder per project.
 2. **Write.** The agent writes only the sections that have weekly reports, each from one short brief.
 3. **Finish.** The helper checks that nothing from last month disappeared and that every ticket id, date and version is in a source. Then it builds the Word file.
 
-Answer the questions with the agent, or send the draft to the project managers: the questions are in yellow tables. When the edited draft comes back, ask the agent what changed. It shows which facts the weekly reports should carry next time.
+Answer the questions with the agent, or send the draft to the project managers: the questions are in yellow tables. When the edited draft comes back, ask the agent what changed. It shows which facts the weekly reports should carry next time. Ask it to draw the charts again if dates, risks or tickets were edited.
+
+## The design
+
+The default is an executive design with the logo of your template or last month's report. The sections and headings stay yours. To keep the cover, fonts and colors of your own file, ask for "the look of the template"; the figures and charts are still added.
 
 ## Good to know
 
